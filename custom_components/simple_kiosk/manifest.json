@@ -1,0 +1,14 @@
+{
+  "domain": "simple_kiosk",
+  "name": "Simple Kiosk",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/OWNER/simple-kiosk",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/OWNER/simple-kiosk/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

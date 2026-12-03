@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Simple Kiosk",
+        "description": "Adds Simple Kiosk. After setup, open the integration's Configure menu to choose which interface elements are hidden for each user."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Simple Kiosk is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Choose a user",
+        "description": "Pick the Home Assistant user whose kiosk settings you want to change.",
+        "data": {
+          "user": "User"
+        }
+      },
+      "elements": {
+        "title": "Kiosk settings for {user}",
+        "description": "Turn on each element to hide for {user}. Changes apply to open browsers right away. Turn everything off to remove kiosk settings for this user.",
+        "data": {
+          "hide_sidebar": "Hide sidebar",
+          "hide_menu_button": "Hide sidebar menu (hamburger) button",
+          "hide_header": "Hide dashboard header bar",
+          "hide_search": "Hide search icon",
+          "hide_assist": "Hide Assist icon"
+        },
+        "data_description": {
+          "hide_sidebar": "Uses Home Assistant's built-in kiosk mode. This also removes the menu button, search icon, and the edit and add buttons.",
+          "hide_menu_button": "Only needed if the sidebar is shown, for example to keep it docked on a wide screen without a toggle.",
+          "hide_header": "Removes the whole top bar on dashboards, including view tabs and all icons.",
+          "hide_search": "Hides the search icon in the dashboard header.",
+          "hide_assist": "Hides the Assist (voice/chat) icon in the dashboard header."
+        }
+      }
+    }
+  }
+}
