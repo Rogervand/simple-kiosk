@@ -126,3 +126,55 @@ async def test_static_file_served(hass: HomeAssistant, hass_client) -> None:
     resp = await client.get(JS_URL)
     assert resp.status == 200
     assert "hass-kiosk-mode" in await resp.text()
+
+
+async def test_admin_commands(hass: HomeAssistant, hass_ws_client, hass_admin_user, hass_read_only_user) -> None:
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(domain=DOMAIN, options={"users": {}})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    admin = await hass_ws_client(hass)
+    await admin.send_json({"id": 1, "type": f"{DOMAIN}/subscribe_all"})
+    assert (await admin.receive_json())["success"]
+    snap = (await admin.receive_json())["event"]
+    assert snap["loaded"] is True
+    ids = {u["id"] for u in snap["users"]}
+    assert hass_read_only_user.id in ids
+
+    # Partial update: only hide_header.
+    await admin.send_json(
+        {"id": 2, "type": f"{DOMAIN}/set", "user_id": hass_read_only_user.id, "hide_header": True}
+    )
+    got_result = got_event = False
+    for _ in range(10):
+        m = await admin.receive_json()
+        if m.get("id") == 2:
+            assert m["success"] and m["result"] == {**ALL_OFF, "hide_header": True}
+            got_result = True
+        elif m.get("id") == 1:
+            user = next(u for u in m["event"]["users"] if u["id"] == hass_read_only_user.id)
+            got_event = got_event or user["settings"]["hide_header"]
+        if got_result and got_event:
+            break
+    assert got_result and got_event
+    await hass.async_block_till_done()
+    assert entry.options["users"][hass_read_only_user.id]["hide_header"] is True
+
+    # Unknown user is rejected.
+    await admin.send_json({"id": 3, "type": f"{DOMAIN}/set", "user_id": "nope", "hide_header": True})
+    res = await admin.receive_json()
+    while res.get("id") != 3:
+        res = await admin.receive_json()  # skip any trailing events
+    assert res["error"]["code"] == "not_found"
+
+    # Non-admin cannot read or change settings.
+    token = hass.auth.async_create_access_token(
+        await hass.auth.async_create_refresh_token(hass_read_only_user, "https://example.com/")
+    )
+    kiosk = await hass_ws_client(hass, access_token=token)
+    await kiosk.send_json({"id": 1, "type": f"{DOMAIN}/set", "user_id": hass_read_only_user.id, "hide_header": False})
+    assert (await kiosk.receive_json())["error"]["code"] == "unauthorized"
+    await kiosk.send_json({"id": 2, "type": f"{DOMAIN}/subscribe_all"})
+    assert (await kiosk.receive_json())["error"]["code"] == "unauthorized"

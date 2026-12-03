@@ -30,9 +30,24 @@ When the header is hidden, the view tabs go with it. To switch views, put naviga
 
 To change settings later, use **Configure** again. Turning every option off removes kiosk settings for that user.
 
+## Dashboard control card
+
+The integration also adds a **Simple Kiosk** card, so you can switch kiosk settings from a dashboard. It loads automatically; there's no resource to add. Find it in the card picker, or use YAML:
+
+```yaml
+type: custom:simple-kiosk-card
+title: Wall panel      # optional
+user: Kiosk            # optional: user name or id. Omit to get a user picker on the card.
+```
+
+- Each switch applies live to that user's open browsers. Tapping anywhere on a row toggles it.
+- **Show all / Hide all** buttons flip everything at once.
+- Only administrators can see or change settings. Other users see a short message, and the backend refuses their changes too.
+- Menu button and search are shown greyed out when the sidebar is hidden, because HA's built-in kiosk mode already removes them.
+
 ## Getting back to the full UI on the kiosk
 
-Log out and log in as a different user. To do maintenance on the kiosk device itself, temporarily turn off the options for the kiosk user from another device; the change applies live.
+Log out and log in as a different user. To do maintenance on the kiosk device itself, tap **Show all** on the control card from your phone or another device; the kiosk updates immediately.
 
 ## Manual install
 

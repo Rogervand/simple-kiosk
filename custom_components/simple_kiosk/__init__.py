@@ -33,6 +33,7 @@ from .const import (
     CONF_USERS,
     DOMAIN,
     ELEMENTS,
+    CARD_URL,
     JS_URL,
     SIGNAL_SETTINGS_UPDATED,
     URL_BASE,
@@ -53,6 +54,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ]
     )
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_subscribe_all)
+    websocket_api.async_register_command(hass, ws_set)
     return True
 
 
@@ -60,6 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Load the frontend module for every browser."""
     hass.data[DOMAIN] = entry
     add_extra_js_url(hass, JS_URL)
+    add_extra_js_url(hass, CARD_URL)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     async_dispatcher_send(hass, SIGNAL_SETTINGS_UPDATED)
     return True
@@ -68,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Stop loading the module and release any kiosk browsers."""
     remove_extra_js_url(hass, JS_URL)
+    remove_extra_js_url(hass, CARD_URL)
     hass.data.pop(DOMAIN, None)
     # Open browsers keep the module until reload; tell them nothing is hidden.
     async_dispatcher_send(hass, SIGNAL_SETTINGS_UPDATED)
@@ -113,3 +118,89 @@ def ws_subscribe(
     )
     connection.send_result(msg["id"])
     _send()
+
+
+async def _async_all_users(hass: HomeAssistant) -> dict[str, Any]:
+    """Every real user with their settings, for the admin control card."""
+    users = [
+        u
+        for u in await hass.auth.async_get_users()
+        if not u.system_generated and u.is_active
+    ]
+    users.sort(key=lambda u: (u.name or "").lower())
+    return {
+        "loaded": DOMAIN in hass.data,
+        "users": [
+            {
+                "id": u.id,
+                "name": u.name or u.id,
+                "is_admin": u.is_admin,
+                "settings": settings_for_user(hass, u.id),
+            }
+            for u in users
+        ],
+    }
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe_all"})
+@websocket_api.async_response
+async def ws_subscribe_all(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send all users' settings now and whenever they change (admin only)."""
+
+    async def _send() -> None:
+        connection.send_message(
+            websocket_api.event_message(msg["id"], await _async_all_users(hass))
+        )
+
+    @callback
+    def _changed() -> None:
+        hass.async_create_task(_send())
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, SIGNAL_SETTINGS_UPDATED, _changed
+    )
+    connection.send_result(msg["id"])
+    await _send()
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set",
+        vol.Required("user_id"): str,
+        **{vol.Optional(key): bool for key in ELEMENTS},
+    }
+)
+@websocket_api.async_response
+async def ws_set(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Change one user's settings (admin only). Omitted keys stay as they are."""
+    entry: ConfigEntry | None = hass.data.get(DOMAIN)
+    if entry is None:
+        connection.send_error(msg["id"], "not_loaded", "Simple Kiosk is not set up")
+        return
+    user_id: str = msg["user_id"]
+    if await hass.auth.async_get_user(user_id) is None:
+        connection.send_error(msg["id"], "not_found", "User not found")
+        return
+
+    flags = settings_for_user(hass, user_id)
+    flags.update({key: msg[key] for key in ELEMENTS if key in msg})
+    users: dict[str, Any] = dict(entry.options.get(CONF_USERS, {}))
+    if any(flags.values()):
+        users[user_id] = flags
+    else:
+        users.pop(user_id, None)
+    # Triggers the update listener, which pushes to every open browser.
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_USERS: users}
+    )
+    connection.send_result(msg["id"], flags)

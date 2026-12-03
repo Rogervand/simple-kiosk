@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "simple_kiosk"
-VERSION: Final = "1.0.0"
+VERSION: Final = "1.1.0"
 
 # URL the frontend module is served from.
 URL_BASE: Final = "/simple_kiosk_static"
 JS_FILENAME: Final = "simple-kiosk.js"
 JS_URL: Final = f"{URL_BASE}/{JS_FILENAME}?v={VERSION}"
+CARD_URL: Final = f"{URL_BASE}/simple-kiosk-card.js?v={VERSION}"
 
 # Dispatcher signal fired when settings change so open browsers update live.
 SIGNAL_SETTINGS_UPDATED: Final = f"{DOMAIN}_settings_updated"
